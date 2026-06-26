@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>미니 게임 아케이드</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: monospace; background: #f5f5f0; min-height: 100vh; }
+
+/* 탭 네비 */
+#nav { display: flex; justify-content: center; gap: 0; padding: 1.5rem 1rem 0; }
+#nav button {
+  padding: 10px 28px; font-size: 15px; font-family: monospace;
+  border: 1px solid #ccc; background: #e8e6e0; cursor: pointer;
+  transition: background 0.15s;
+}
+#nav button:first-child { border-radius: 10px 0 0 10px; }
+#nav button:last-child  { border-radius: 0 10px 10px 0; }
+#nav button + button { border-left: none; }
+#nav button.active { background: #fff; border-bottom-color: #fff; font-weight: 500; }
+#nav button:not(.active):hover { background: #d3d1c7; }
+
+/* 게임 섹션 */
+.game-section { display: none; }
+.game-section.active { display: flex; flex-direction: column; align-items: center; padding: 1.2rem 1rem 2rem; gap: 0.8rem; }
+
+/* 공통 헤더 */
+.g-header { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; justify-content: center; }
+.stat { font-size: 14px; color: #5f5e5a; display: flex; align-items: center; gap: 5px; }
+.stat strong { font-size: 15px; font-weight: 500; color: #2c2c2a; min-width: 24px; display: inline-block; text-align: right; }
+.g-btn { padding: 5px 14px; font-size: 13px; font-family: monospace; border-radius: 8px; cursor: pointer; border: 1px solid #ccc; background: #fff; }
+.g-btn:hover { background: #f0f0eb; }
+.g-status { font-size: 13px; color: #5f5e5a; height: 18px; text-align: center; }
+.g-status.win  { color: #3B6D11; font-weight: 500; }
+.g-status.lose { color: #A32D2D; font-weight: 500; }
+
+/* ── 지뢰찾기 ── */
+#diff-btns { display: flex; gap: 6px; }
+#diff-btns button { padding: 4px 12px; font-size: 13px; font-family: monospace; border-radius: 8px; cursor: pointer; border: 1px solid #ccc; background: #fff; opacity: 0.55; }
+#diff-btns button.active { opacity: 1; border-color: #888; font-weight: 500; }
+#mine-board { display: inline-grid; gap: 2px; padding: 10px; background: #e8e6e0; border-radius: 12px; border: 1px solid #d3d1c7; }
+.cell { width: 30px; height: 30px; border-radius: 4px; border: 1px solid #d3d1c7; background: #fff; cursor: pointer; font-size: 13px; font-weight: 500; display: flex; align-items: center; justify-content: center; user-select: none; }
+.cell.hidden { background: #e8e6e0; border-color: #b4b2a9; }
+.cell.hidden:hover { background: #d3d1c7; }
+.cell.flagged { background: #faeeda; border-color: #ef9f27; }
+.cell.revealed { background: #fff; cursor: default; }
+.cell.mine { background: #fcebeb; border-color: #f09595; }
+.cell.mine-hit { background: #E24B4A; color: #fff; }
+.n1{color:#185FA5}.n2{color:#3B6D11}.n3{color:#A32D2D}.n4{color:#26215C}.n5{color:#993C1D}.n6{color:#0F6E56}.n7{color:#4B1528}.n8{color:#444441}
+
+/* ── 테트리스 ── */
+#tetris-wrap { display: flex; gap: 1.5rem; align-items: flex-start; }
+#tetris-canvas { border: 1px solid #d3d1c7; border-radius: 8px; background: #1a1a18; display: block; }
+#tetris-side { display: flex; flex-direction: column; gap: 0.8rem; min-width: 100px; }
+.side-label { font-size: 12px; color: #5f5e5a; text-transform: uppercase; letter-spacing: 0.05em; }
+.side-val { font-size: 22px; font-weight: 500; color: #2c2c2a; }
+#next-canvas { border: 1px solid #d3d1c7; border-radius: 6px; background: #1a1a18; display: block; }
+#tetris-hint { font-size: 12px; color: #888; line-height: 1.7; }
+
+/* ── 스네이크 ── */
+#snake-canvas { border: 1px solid #d3d1c7; border-radius: 8px; background: #1a1a18; display: block; }
+#snake-hint { font-size: 12px; color: #888; }
+</style>
+</head>
+<body>
+
+<div id="nav">
+  <button class="active" onclick="switchTab('mine')">💣 지뢰찾기</button>
+  <button onclick="switchTab('tetris')">🟦 테트리스</button>
+  <button onclick="switchTab('snake')">🐍 스네이크</button>
+</div>
+
+<!-- ═══════════ 지뢰찾기 ═══════════ -->
+<section id="mine-section" class="game-section active">
+  <div id="diff-btns">
+    <button class="active" onclick="mineSetDiff('easy',this)">쉬움 9×9</button>
+    <button onclick="mineSetDiff('medium',this)">보통 16×16</button>
+    <button onclick="mineSetDiff('hard',this)">어려움 30×16</button>
+  </div>
+  <div class="g-header">
+    <div class="stat">🚩 <strong id="m-flags">0</strong>/<strong id="m-mines">10</strong></div>
+    <button class="g-btn" onclick="mineInit()">🔄 새 게임</button>
+    <div class="stat">⏱ <strong id="m-timer">0</strong>초</div>
+  </div>
+  <div class="g-status" id="m-status">좌클릭: 열기 | 우클릭: 깃발</div>
+  <div id="mine-board"></div>
+</section>
+
+<!-- ═══════════ 테트리스 ═══════════ -->
+<section id="tetris-section" class="game-section">
+  <div class="g-header">
+    <button class="g-btn" onclick="tetrisInit()">🔄 새 게임</button>
+    <button class="g-btn" onclick="tetrisPause()">⏸ 일시정지</button>
+  </div>
+  <div class="g-status" id="t-status">← → 이동 | ↑ 회전 | ↓ 빠른낙하 | Space 즉시낙하</div>
+  <div id="tetris-wrap">
+    <canvas id="tetris-canvas" width="240" height="480"></canvas>
+    <div id="tetris-side">
+      <div>
+        <div class="side-label">점수</div>
+        <div class="side-val" id="t-score">0</div>
+      </div>
+      <div>
+        <div class="side-label">레벨</div>
+        <div class="side-val" id="t-level">1</div>
+      </div>
+      <div>
+        <div class="side-label">줄</div>
+        <div class="side-val" id="t-lines">0</div>
+      </div>
+      <div>
+        <div class="side-label">다음</div>
+        <canvas id="next-canvas" width="80" height="80"></canvas>
+      </div>
+      <div id="tetris-hint">← → 이동<br>↑ 회전<br>↓ 빠른낙하<br>Space 즉시낙하<br>P 일시정지</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 스네이크 ═══════════ -->
+<section id="snake-section" class="game-section">
+  <div class="g-header">
+    <div class="stat">점수 <strong id="s-score">0</strong></div>
+    <button class="g-btn" onclick="snakeInit()">🔄 새 게임</button>
+    <div class="stat">최고 <strong id="s-best">0</strong></div>
+  </div>
+  <div class="g-status" id="s-status">방향키로 조작하세요</div>
+  <canvas id="snake-canvas" width="400" height="400"></canvas>
+  <div id="snake-hint" style="font-size:12px;color:#888;">방향키 또는 WASD로 조작 | 스페이스 일시정지</div>
+</section>
+
+<script>
+/* ─────────────────── TAB ─────────────────── */
+let activeTab = 'mine';
+function switchTab(tab) {
+  document.querySelectorAll('.game-section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById(tab+'-section').classList.add('active');
+  document.querySelectorAll('#nav button')[['mine','tetris','snake'].indexOf(tab)].classList.add('active');
+  if (activeTab === 'tetris' && tab !== 'tetris') tetrisPauseOnLeave();
+  activeTab = tab;
+  if (tab === 'tetris') tetrisOnFocus();
+}
+
+/* ═══════════════════════════════════════════
+   지뢰찾기
+═══════════════════════════════════════════ */
+const MDIFF = { easy:{rows:9,cols:9,mines:10}, medium:{rows:16,cols:16,mines:40}, hard:{rows:16,cols:30,mines:99} };
+let mDiff='easy', mCfg=MDIFF.easy;
+let mBoard,mRevealed,mFlagged,mMineSet,mGameOver,mStarted,mTimerInt,mFlagCount;
+
+function mineSetDiff(d,btn) {
+  mDiff=d; mCfg=MDIFF[d];
+  document.querySelectorAll('#diff-btns button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  mineInit();
+}
+function mineInit() {
+  clearInterval(mTimerInt);
+  mGameOver=false; mStarted=false; mFlagCount=0;
+  mBoard=Array.from({length:mCfg.rows},()=>Array(mCfg.cols).fill(0));
+  mRevealed=Array.from({length:mCfg.rows},()=>Array(mCfg.cols).fill(false));
+  mFlagged=Array.from({length:mCfg.rows},()=>Array(mCfg.cols).fill(false));
+  mMineSet=new Set();
+  document.getElementById('m-mines').textContent=mCfg.mines;
+  document.getElementById('m-flags').textContent=0;
+  document.getElementById('m-timer').textContent=0;
+  document.getElementById('m-status').textContent='좌클릭: 열기 | 우클릭: 깃발';
+  document.getElementById('m-status').className='g-status';
+  mineRender();
+}
+function minePlaceMines(sr,sc) {
+  while(mMineSet.size<mCfg.mines){
+    const r=Math.floor(Math.random()*mCfg.rows), c=Math.floor(Math.random()*mCfg.cols);
+    if(Math.abs(r-sr)<=1&&Math.abs(c-sc)<=1) continue;
+    mMineSet.add(r*mCfg.cols+c);
+  }
+  for(let r=0;r<mCfg.rows;r++) for(let c=0;c<mCfg.cols;c++) mBoard[r][c]=mMineSet.has(r*mCfg.cols+c)?-1:0;
+  for(let r=0;r<mCfg.rows;r++) for(let c=0;c<mCfg.cols;c++){
+    if(mBoard[r][c]===-1) continue;
+    let n=0;
+    for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++){const nr=r+dr,nc=c+dc;if(nr>=0&&nr<mCfg.rows&&nc>=0&&nc<mCfg.cols&&mBoard[nr][nc]===-1)n++;}
+    mBoard[r][c]=n;
+  }
+}
+function mineReveal(r,c){
+  if(r<0||r>=mCfg.rows||c<0||c>=mCfg.cols||mRevealed[r][c]||mFlagged[r][c]) return;
+  mRevealed[r][c]=true;
+  if(mBoard[r][c]===0) for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++) mineReveal(r+dr,c+dc);
+}
+function mineClick(r,c){
+  if(mGameOver||mRevealed[r][c]||mFlagged[r][c]) return;
+  if(!mStarted){
+    minePlaceMines(r,c); mStarted=true;
+    let t=0; mTimerInt=setInterval(()=>{t++;document.getElementById('m-timer').textContent=t;},1000);
+  }
+  if(mBoard[r][c]===-1){ mineRevealAll(r,c); mGameOver=true; clearInterval(mTimerInt); const s=document.getElementById('m-status'); s.textContent='💥 게임 오버! 새 게임을 시작하세요.'; s.className='g-status lose'; return; }
+  mineReveal(r,c); mineCheckWin(); mineRender();
+}
+function mineRight(e,r,c){
+  e.preventDefault();
+  if(mGameOver||mRevealed[r][c]) return;
+  mFlagged[r][c]=!mFlagged[r][c]; mFlagCount+=mFlagged[r][c]?1:-1;
+  document.getElementById('m-flags').textContent=mFlagCount; mineRender();
+}
+function mineRevealAll(hr,hc){
+  for(let r=0;r<mCfg.rows;r++) for(let c=0;c<mCfg.cols;c++) if(mBoard[r][c]===-1) mRevealed[r][c]=true;
+  mineRender();
+  const el=document.querySelector(`[data-mk="${hr*mCfg.cols+hc}"]`); if(el) el.classList.add('mine-hit');
+}
+function mineCheckWin(){
+  let h=0; for(let r=0;r<mCfg.rows;r++) for(let c=0;c<mCfg.cols;c++) if(!mRevealed[r][c]) h++;
+  if(h===mCfg.mines){ mGameOver=true; clearInterval(mTimerInt); const s=document.getElementById('m-status'); s.textContent='🎉 성공! 모든 지뢰를 찾았습니다!'; s.className='g-status win'; }
+}
+function mineRender(){
+  const el=document.getElementById('mine-board');
+  el.style.gridTemplateColumns=`repeat(${mCfg.cols},30px)`;
+  el.innerHTML='';
+  for(let r=0;r<mCfg.rows;r++) for(let c=0;c<mCfg.cols;c++){
+    const d=document.createElement('div');
+    d.className='cell'; d.dataset.mk=r*mCfg.cols+c;
+    if(mRevealed[r][c]){
+      if(mBoard[r][c]===-1){d.classList.add('mine');d.textContent='💣';}
+      else{d.classList.add('revealed');if(mBoard[r][c]>0){d.textContent=mBoard[r][c];d.classList.add('n'+mBoard[r][c]);}}
+    } else if(mFlagged[r][c]){d.classList.add('flagged');d.textContent='🚩';}
+    else d.classList.add('hidden');
+    d.addEventListener('click',()=>mineClick(r,c));
+    d.addEventListener('contextmenu',e=>mineRight(e,r,c));
+    el.appendChild(d);
+  }
+}
+mineInit();
+
+/* ═══════════════════════════════════════════
+   테트리스
+═══════════════════════════════════════════ */
+const TC=document.getElementById('tetris-canvas'), TX=TC.getContext('2d');
+const NC=document.getElementById('next-canvas'), NX=NC.getContext('2d');
+const TW=10, TH=20, BS=24;
+const PIECES=[
+  [[1,1,1,1]],
+  [[1,1],[1,1]],
+  [[0,1,0],[1,1,1]],
+  [[1,0],[1,0],[1,1]],
+  [[0,1],[0,1],[1,1]],
+  [[0,1,1],[1,1,0]],
+  [[1,1,0],[0,1,1]]
+];
+const COLORS=['#378ADD','#EF9F27','#D4537E','#E24B4A','#1D9E75','#7F77DD','#D85A30'];
+let tGrid,tPiece,tNext,tScore,tLevel,tLines,tDrop,tPaused,tGO,tRAF,tLastTime,tAccum;
+
+function tetrisInit(){
+  cancelAnimationFrame(tRAF);
+  tGrid=Array.from({length:TH},()=>Array(TW).fill(0));
+  tScore=0;tLevel=1;tLines=0;tPaused=false;tGO=false;
+  document.getElementById('t-score').textContent=0;
+  document.getElementById('t-level').textContent=1;
+  document.getElementById('t-lines').textContent=0;
+  document.getElementById('t-status').textContent='← → 이동 | ↑ 회전 | ↓ 빠른낙하 | Space 즉시낙하';
+  document.getElementById('t-status').className='g-status';
+  tNext=tetrisRandPiece();
+  tetrisSpawn();
+  tLastTime=null; tAccum=0;
+  tRAF=requestAnimationFrame(tetrisLoop);
+}
+function tetrisRandPiece(){
+  const i=Math.floor(Math.random()*PIECES.length);
+  return {shape:PIECES[i].map(r=>[...r]),color:COLORS[i],x:3,y:0};
+}
+function tetrisSpawn(){
+  tPiece={...tNext,x:Math.floor((TW-tNext.shape[0].length)/2),y:0};
+  tNext=tetrisRandPiece();
+  tetrisDrawNext();
+  if(!tetrisValid(tPiece,0,0)){tGO=true;cancelAnimationFrame(tRAF);const s=document.getElementById('t-status');s.textContent='게임 오버! 최종 점수: '+tScore;s.className='g-status lose';}
+}
+function tetrisValid(p,dx,dy){
+  for(let r=0;r<p.shape.length;r++) for(let c=0;c<p.shape[r].length;c++){
+    if(!p.shape[r][c]) continue;
+    const nx=p.x+c+dx, ny=p.y+r+dy;
+    if(nx<0||nx>=TW||ny>=TH) return false;
+    if(ny>=0&&tGrid[ny][nx]) return false;
+  }
+  return true;
+}
+function tetrisRotate(p){
+  const s=p.shape, rs=s[0].map((_,i)=>s.map(r=>r[i]).reverse());
+  return {...p,shape:rs};
+}
+function tetrisLock(){
+  for(let r=0;r<tPiece.shape.length;r++) for(let c=0;c<tPiece.shape[r].length;c++){
+    if(!tPiece.shape[r][c]) continue;
+    if(tPiece.y+r<0){tGO=true;return;}
+    tGrid[tPiece.y+r][tPiece.x+c]=tPiece.color;
+  }
+  let cleared=0;
+  for(let r=TH-1;r>=0;r--){
+    if(tGrid[r].every(c=>c)){tGrid.splice(r,1);tGrid.unshift(Array(TW).fill(0));cleared++;r++;}
+  }
+  if(cleared){
+    const pts=[0,100,300,500,800];
+    tScore+=pts[cleared]*tLevel; tLines+=cleared;
+    tLevel=Math.floor(tLines/10)+1;
+    document.getElementById('t-score').textContent=tScore;
+    document.getElementById('t-level').textContent=tLevel;
+    document.getElementById('t-lines').textContent=tLines;
+  }
+  tetrisSpawn();
+}
+function tetrisDrop(){if(tetrisValid(tPiece,0,1))tPiece.y++;else tetrisLock();}
+function tetrisHardDrop(){while(tetrisValid(tPiece,0,1))tPiece.y++;tetrisLock();}
+function tetrisLoop(ts){
+  if(!tLastTime) tLastTime=ts;
+  const dt=ts-tLastTime; tLastTime=ts;
+  if(!tPaused&&!tGO){
+    tAccum+=dt;
+    const spd=Math.max(100,800-tLevel*70);
+    if(tAccum>=spd){tAccum=0;tetrisDrop();}
+    tetrisDraw();
+  }
+  tRAF=requestAnimationFrame(tetrisLoop);
+}
+function tetrisDraw(){
+  TX.fillStyle='#1a1a18'; TX.fillRect(0,0,TC.width,TC.height);
+  for(let r=0;r<TH;r++) for(let c=0;c<TW;c++){
+    if(tGrid[r][c]){TX.fillStyle=tGrid[r][c];TX.fillRect(c*BS+1,r*BS+1,BS-2,BS-2);}
+    else{TX.strokeStyle='#2a2a28';TX.strokeRect(c*BS+0.5,r*BS+0.5,BS-1,BS-1);}
+  }
+  let ghost={...tPiece,shape:tPiece.shape.map(r=>[...r])};
+  while(tetrisValid(ghost,0,1)) ghost.y++;
+  for(let r=0;r<ghost.shape.length;r++) for(let c=0;c<ghost.shape[r].length;c++){
+    if(!ghost.shape[r][c]||ghost.y+r===tPiece.y+r) continue;
+    TX.fillStyle='rgba(255,255,255,0.12)'; TX.fillRect((ghost.x+c)*BS+1,(ghost.y+r)*BS+1,BS-2,BS-2);
+  }
+  TX.fillStyle=tPiece.color;
+  for(let r=0;r<tPiece.shape.length;r++) for(let c=0;c<tPiece.shape[r].length;c++){
+    if(tPiece.shape[r][c]) TX.fillRect((tPiece.x+c)*BS+1,(tPiece.y+r)*BS+1,BS-2,BS-2);
+  }
+  if(tPaused){TX.fillStyle='rgba(0,0,0,0.55)';TX.fillRect(0,0,TC.width,TC.height);TX.fillStyle='#fff';TX.font='bold 20px monospace';TX.textAlign='center';TX.fillText('일시정지',TC.width/2,TC.height/2);}
+}
+function tetrisDrawNext(){
+  NX.fillStyle='#1a1a18'; NX.fillRect(0,0,NC.width,NC.height);
+  const s=tNext.shape, bs=16, ox=Math.floor((NC.width-s[0].length*bs)/2), oy=Math.floor((NC.height-s.length*bs)/2);
+  NX.fillStyle=tNext.color;
+  for(let r=0;r<s.length;r++) for(let c=0;c<s[r].length;c++) if(s[r][c]) NX.fillRect(ox+c*bs+1,oy+r*bs+1,bs-2,bs-2);
+}
+function tetrisPause(){if(tGO) return; tPaused=!tPaused;}
+function tetrisPauseOnLeave(){if(!tGO) tPaused=true;}
+function tetrisOnFocus(){/* resume은 P키나 버튼으로만 */}
+tetrisInit();
+
+/* ═══════════════════════════════════════════
+   스네이크
+═══════════════════════════════════════════ */
+const SC=document.getElementById('snake-canvas'), SX=SC.getContext('2d');
+const SG=20, SS=SC.width/SG;
+let sSnake,sDir,sNextDir,sFood,sSco,sBest=0,sGO,sPaused,sInt;
+
+function snakeInit(){
+  clearInterval(sInt);
+  sSnake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}];
+  sDir={x:1,y:0}; sNextDir={x:1,y:0};
+  sSco=0; sGO=false; sPaused=false;
+  document.getElementById('s-score').textContent=0;
+  document.getElementById('s-status').textContent='방향키로 조작하세요';
+  document.getElementById('s-status').className='g-status';
+  snakeFood();
+  sInt=setInterval(snakeTick,120);
+}
+function snakeFood(){
+  let f;
+  do { f={x:Math.floor(Math.random()*SG),y:Math.floor(Math.random()*SG)}; }
+  while(sSnake.some(s=>s.x===f.x&&s.y===f.y));
+  sFood=f;
+}
+function snakeTick(){
+  if(sGO||sPaused) return;
+  sDir={...sNextDir};
+  const head={x:sSnake[0].x+sDir.x,y:sSnake[0].y+sDir.y};
+  if(head.x<0||head.x>=SG||head.y<0||head.y>=SG||sSnake.some(s=>s.x===head.x&&s.y===head.y)){
+    sGO=true; clearInterval(sInt);
+    if(sSco>sBest){sBest=sSco;document.getElementById('s-best').textContent=sBest;}
+    const st=document.getElementById('s-status');
+    st.textContent='💀 게임 오버! 점수: '+sSco; st.className='g-status lose';
+    snakeDraw(); return;
+  }
+  sSnake.unshift(head);
+  if(head.x===sFood.x&&head.y===sFood.y){ sSco++; document.getElementById('s-score').textContent=sSco; snakeFood(); }
+  else sSnake.pop();
+  snakeDraw();
+}
+function snakeDraw(){
+  SX.fillStyle='#1a1a18'; SX.fillRect(0,0,SC.width,SC.height);
+  SX.strokeStyle='#2a2a28';
+  for(let x=0;x<SG;x++) for(let y=0;y<SG;y++) SX.strokeRect(x*SS,y*SS,SS,SS);
+  sSnake.forEach((s,i)=>{
+    SX.fillStyle= i===0?'#5DCAA5':'#1D9E75';
+    SX.fillRect(s.x*SS+1,s.y*SS+1,SS-2,SS-2);
+  });
+  SX.fillStyle='#E24B4A';
+  SX.beginPath(); SX.arc((sFood.x+0.5)*SS,(sFood.y+0.5)*SS,SS/2-2,0,Math.PI*2); SX.fill();
+  if(sPaused){SX.fillStyle='rgba(0,0,0,0.55)';SX.fillRect(0,0,SC.width,SC.height);SX.fillStyle='#fff';SX.font='bold 20px monospace';SX.textAlign='center';SX.fillText('일시정지',SC.width/2,SC.height/2);}
+}
+snakeInit();
+
+/* ─────────────────── 키보드 ─────────────────── */
+document.addEventListener('keydown', e => {
+  if(activeTab==='tetris'){
+    if(e.key==='ArrowLeft')  { if(tetrisValid(tPiece,-1,0)) tPiece.x--; }
+    else if(e.key==='ArrowRight') { if(tetrisValid(tPiece,1,0)) tPiece.x++; }
+    else if(e.key==='ArrowDown')  { tetrisDrop(); }
+    else if(e.key==='ArrowUp')    { const r=tetrisRotate(tPiece); if(tetrisValid(r,0,0)) tPiece.shape=r.shape; }
+    else if(e.key===' ')          { e.preventDefault(); tetrisHardDrop(); }
+    else if(e.key==='p'||e.key==='P') tetrisPause();
+    tetrisDraw();
+  }
+  if(activeTab==='snake'){
+    const map={ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},w:{x:0,y:-1},s:{x:0,y:1},a:{x:-1,y:0},d:{x:1,y:0}};
+    if(e.key===' '){ e.preventDefault(); if(!sGO) sPaused=!sPaused; return; }
+    const d=map[e.key];
+    if(d&&!(d.x===-sDir.x&&d.y===-sDir.y)) sNextDir=d;
+  }
+});
+</script>
+</body>
+</html>
